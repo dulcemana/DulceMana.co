@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Menú Dulce Maná — Enviar a Google Sheets</title>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;background:#fff7f7;margin:0;padding:18px;color:#222}
+    header{text-align:center;margin-bottom:12px}
+    h1{color:#c40000;margin:0}
+    main{max-width:900px;margin:0 auto;display:grid;grid-template-columns:1fr 340px;gap:14px}
+    .producto{background:#fff;border-radius:10px;padding:12px;box-shadow:0 6px 18px rgba(0,0,0,0.06);margin-bottom:12px}
+    .sabores{background:#fff7f7;padding:8px;border-radius:8px}
+    .contador{display:flex;gap:6px;align-items:center}
+    input,textarea,select,button{font-size:14px}
+    #pedido{position:sticky;top:16px;background:#fff;padding:12px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,0.06)}
+    .btn{background:#c40000;color:#fff;padding:8px 10px;border-radius:8px;border:none;cursor:pointer}
+    .small{font-size:13px;color:#555}
+  </style>
+</head>
+<body>
+  <header>
+    <img src="Logo DM.png" alt="Dulce Maná" style="width:120px;display:block;margin:0 auto 8px">
+    <h1>Menú Dulce Maná</h1>
+    <div class="small">Entrega en Bogotá — solo fines de semana</div>
+  </header>
+
+  <main>
+    <section>
+      <!-- Productos: solo ejemplo con 3 sabores y combo -->
+      <div class="producto">
+        <h3>Galletas individuales</h3>
+        <p class="small">Selecciona cantidades por sabor</p>
+        <div class="sabores">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0">
+            <div>Avena + Chocolate</div>
+            <div class="contador">
+              <button data-sku="g_choc" class="dec">-</button>
+              <input data-sku-input="g_choc" value="0" readonly style="width:44px;text-align:center"/>
+              <button data-sku="g_choc" class="inc">+</button>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0">
+            <div>Avena + Fresa</div>
+            <div class="contador">
+              <button data-sku="g_fresa" class="dec">-</button>
+              <input data-sku-input="g_fresa" value="0" readonly style="width:44px;text-align:center"/>
+              <button data-sku="g_fresa" class="inc">+</button>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0">
+            <div>Avena + Arequipe</div>
+            <div class="contador">
+              <button data-sku="g_areq" class="dec">-</button>
+              <input data-sku-input="g_areq" value="0" readonly style="width:44px;text-align:center"/>
+              <button data-sku="g_areq" class="inc">+</button>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:8px"><button id="addSelection" class="btn">Agregar selección</button></div>
+      </div>
+
+      <div class="producto">
+        <h3>Combo 12 galletas + torta</h3>
+        <p class="small">Configura las 12 galletas del combo</p>
+        <div class="sabores" id="comboArea"></div>
+        <div style="margin-top:8px"><button id="addCombo" class="btn">Agregar combo</button></div>
+      </div>
+    </section>
+
+    <aside id="pedido">
+      <h2>Tu pedido</h2>
+      <ul id="lista"></ul>
+
+      <div class="small" style="margin-top:8px">Fecha estimada de entrega (fines de semana): <div id="fechaEntrega" style="font-weight:600"></div></div>
+
+      <h3 style="margin-top:10px">Tu información</h3>
+      <input id="nombre" placeholder="Nombre completo" style="width:100%;padding:8px;margin-top:6px"/>
+      <input id="telefono" placeholder="+57 301 254 5516" style="width:100%;padding:8px;margin-top:6px"/>
+      <textarea id="nota" placeholder="Notas" style="width:100%;padding:8px;margin-top:6px"></textarea>
+
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button id="sendSheets" class="btn">Enviar a Google Sheets</button>
+        <button id="waBtn" class="btn" style="background:#25D366">Enviar por WhatsApp</button>
+      </div>
+
+      <div style="margin-top:10px" class="small">Ciudad: <strong>Bogotá</strong> (fines de semana)</div>
+      <div style="margin-top:8px;font-weight:700" id="totalGeneral">Total: 0 COP</div>
+    </aside>
+  </main>
+
+  <script>
+    // REEMPLAZA esta URL por la que obtengas al desplegar el Apps Script (Web App)
+    const GOOGLE_SHEET_WEBAPP_URL = 'REEMPLAZA_POR_TU_WEBAPP_URL';
+
+    // Precios de ejemplo
+    const prices = { g_choc:2000, g_fresa:2000, g_areq:2200, combo:42000 };
+
+    let cart = [];
+
+    // Inicializar contadores de productos
+    document.querySelectorAll('.inc').forEach(btn => btn.addEventListener('click', ()=>{
+      const sku = btn.getAttribute('data-sku');
+      const input = document.querySelector(`[data-sku-input="${sku}"]`);
+      input.value = Number(input.value || 0) + 1;
+    }));
+    document.querySelectorAll('.dec').forEach(btn => btn.addEventListener('click', ()=>{
+      const sku = btn.getAttribute('data-sku');
+      const input = document.querySelector(`[data-sku-input="${sku}"]`);
+      input.value = Math.max(0, Number(input.value || 0) - 1);
+    }));
+
+    // Crear combo area (3 sabores)
+    (function initCombo(){
+      const wrap = document.getElementById('comboArea');
+      const sabores = ['Avena + Chocolate','Avena + Fresa','Avena + Arequipe'];
+      sabores.forEach((s,idx)=>{
+        const row = document.createElement('div');
+        row.style.display='flex'; row.style.justifyContent='space-between'; row.style.alignItems='center'; row.style.margin='6px 0';
+        const left = document.createElement('div'); left.textContent = s;
+        const cont = document.createElement('div');
+        cont.innerHTML = `<button data-s="c${idx}" class="decc">-</button><input data-cinput="c${idx}" value="0" readonly style="width:44px;text-align:center"/><button data-s="c${idx}" class="incc">+</button>`;
+        row.appendChild(left); row.appendChild(cont); wrap.appendChild(row);
+      });
+      wrap.querySelectorAll('.incc').forEach(b=>b.addEventListener('click', ()=>{
+        const s = b.getAttribute('data-s'); const input = wrap.querySelector(`[data-cinput="${s}"]`); input.value = Number(input.value||0)+1; updateComboTotal();
+      }));
+      wrap.querySelectorAll('.decc').forEach(b=>b.addEventListener('click', ()=>{
+        const s = b.getAttribute('data-s'); const input = wrap.querySelector(`[data-cinput="${s}"]`); input.value = Math.max(0,Number(input.value||0)-1); updateComboTotal();
+      }));
+      const tot = document.createElement('div'); tot.id='comboTotal'; tot.className='small'; tot.style.marginTop='6px'; tot.textContent='Total galletas seleccionadas: 0';
+      wrap.appendChild(tot);
+    })();
+
+    function updateComboTotal(){
+      const inputs = document.querySelectorAll('#comboArea [data-cinput]'); let total=0; inputs.forEach(i=> total += Number(i.value||0));
+      document.getElementById('comboTotal').textContent = 'Total galletas seleccionadas: ' + total;
+    }
+
+    // Funciones carrito
+    function addToCart(sku,name,qty,price){
+      const idx = cart.findIndex(it => it.sku === sku && it.price === price);
+      if (idx >= 0) cart[idx].qty += qty; else cart.push({sku,name,qty,price});
+      renderCart();
+    }
+
+    document.getElementById('addSelection').addEventListener('click', ()=>{
+      ['g_choc','g_fresa','g_areq'].forEach(k=>{
+        const q = Number(document.querySelector(`[data-sku-input="${k}"]`).value||0);
+        if (q>0) addToCart(k, nameFor(k), q, prices[k]);
+        document.querySelector(`[data-sku-input="${k}"]`).value = 0;
+      });
+    });
+
+    document.getElementById('addCombo').addEventListener('click', ()=>{
+      const inputs = document.querySelectorAll('#comboArea [data-cinput]');
+      const cantidades = Array.from(inputs).map(i=>Number(i.value||0)); const total = cantidades.reduce((a,b)=>a+b,0);
+      if (total===0) return alert('Selecciona al menos 1 galleta para el combo.');
+      if (total>12) return alert('El combo admite máximo 12 galletas.');
+      if (total<12 && !confirm(`Ha seleccionado ${total} galletas (debe ser 12). ¿Deseas continuar?`)) return;
+      const sabores = ['Avena + Chocolate','Avena + Fresa','Avena + Arequipe'];
+      cantidades.forEach((c,i)=>{ if (c>0) addToCart('combo_s'+i, `Combo: ${sabores[i]}`, c, Math.round(prices.combo * (c/12))); });
+      inputs.forEach(i=>i.value=0); updateComboTotal();
+    });
+
+    function nameFor(sku){
+      return { g_choc:'Galleta Avena + Chocolate', g_fresa:'Galleta Avena + Fresa', g_areq:'Galleta Avena + Arequipe' }[sku] || sku;
+    }
+
+    function renderCart(){
+      const ul = document.getElementById('lista'); ul.innerHTML = '';
+      if (cart.length===0){ ul.innerHTML = '<li>(No hay productos seleccionados)</li>'; document.getElementById('totalGeneral').textContent = 'Total: 0 COP'; return; }
+      cart.forEach((it,idx)=>{
+        const li = document.createElement('li'); li.style.marginBottom='8px';
+        li.innerHTML = `<strong>${it.name}</strong><div class="small">${it.qty} × ${formatCurrency(it.price)} = ${formatCurrency(it.qty*it.price)}</div>`;
+        ul.appendChild(li);
+      });
+      const total = cart.reduce((s,i)=>s + (i.qty*i.price),0);
+      document.getElementById('totalGeneral').textContent = 'Total: ' + formatCurrency(total);
+    }
+
+    function formatCurrency(n){ return n.toLocaleString('es-CO') + ' COP'; }
+
+    // Fecha entrega: +5 días, ajustar a sábado o domingo
+    function calcularFechaEntrega(){
+      const hoy = new Date(); const base = new Date(hoy); base.setDate(hoy.getDate()+5);
+      const entrega = new Date(base); const d = entrega.getDay();
+      if (d !== 6 && d !== 0){ const diasParaSabado = (6 - d + 7) % 7; entrega.setDate(entrega.getDate() + diasParaSabado); }
+      return entrega.toLocaleDateString('es-CO', { year:'numeric', month:'long', day:'numeric' });
+    }
+    document.getElementById('fechaEntrega').textContent = calcularFechaEntrega();
+
+    // Construir payload (ciudad fija Bogotá)
+    function buildPayload(){
+      const nombre = document.getElementById('nombre').value || '(Sin nombre)';
+      const telefono = document.getElementById('telefono').value || '';
+      const nota = document.getElementById('nota').value || '';
+      const entrega = document.getElementById('fechaEntrega').textContent;
+      const ciudad = 'Bogotá';
+      const items = cart.map(it => ({ sku:it.sku, name:it.name, qty:it.qty, price:it.price }));
+      const total = cart.reduce((s,i)=>s + (i.qty * i.price),0);
+      return { timestamp: new Date().toISOString(), nombre, telefono, nota, entrega, ciudad, items, total };
+    }
+
+    // Enviar a Google Sheets (Apps Script Web App)
+    async function sendToSheets(){
+      if (!GOOGLE_SHEET_WEBAPP_URL || GOOGLE_SHEET_WEBAPP_URL.includes('REEMPLAZA')) return alert('Por favor coloca la URL de tu Web App en la constante GOOGLE_SHEET_WEBAPP_URL del HTML.');
+      if (cart.length === 0 && !confirm('No hay productos. ¿Deseas enviar igual?')) return;
+      const payload = buildPayload();
+      try {
+        const res = await fetch(GOOGLE_SHEET_WEBAPP_URL, {
+          method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(payload)
+        });
+        const json = await res.json().catch(()=>null);
+        if (res.ok) { alert('Pedido enviado correctamente a Google Sheets.'); } else { alert('Error al enviar; revisa la consola.'); console.error(json); }
+      } catch (e){ console.error(e); alert('Error de red al enviar.'); }
+    }
+
+    document.getElementById('sendSheets').addEventListener('click', sendToSheets);
+
+    // Enviar por WhatsApp (mantener)
+    document.getElementById('waBtn').addEventListener('click', ()=>{
+      if (cart.length === 0 && !confirm('No hay productos. ¿Deseas enviar por WhatsApp igual?')) return;
+      const p = buildPayload();
+      const productosTexto = p.items.length ? p.items.map(it => `- ${it.qty} × ${it.name}`).join('\n') : '- (No hay productos)';
+      const mensaje = `🍰 *Pedido Dulce Maná*\n\n👤 *Nombre:* ${p.nombre}\n📍 *Ciudad:* ${p.ciudad}\n\n🛒 *Productos:*\n${productosTexto}\n\n📝 *Nota:* ${p.nota}\n📅 *Entrega estimada:* ${p.entrega}\n\n💸 *Total:* ${formatCurrency(p.total)}`;
+      const numero = (p.telefono.replace(/\D+/g,'') || '573012545516');
+      window.open(`https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`, '_blank');
+    });
+
+  </script>
+</body>
+</html>
